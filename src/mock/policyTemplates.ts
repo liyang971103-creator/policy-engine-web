@@ -10,17 +10,17 @@ export const policyTemplates: PolicyTemplate[] = [
     chargeItemIds: ['ci_base', 'ci_quality_new', 'ci_new_refund'],
   },
   {
-    id: 'tpl_tt_tts', title: '字节国内 · 核心代理 · TTS', versionId: 'ver_tt_cn',
-    dimChips: ['核心代理', 'TTS', '按消耗'], chargeChips: ['GMVMAX消耗激励', '中小客成长专项', '老户服务费'],
-    freqSource: 'global', freqCount: 89,
-    fieldValues: { customerType: ['ct_agency_core'], industry: 'ind_ec_tts', accountType: 'acc_old', quoteMode: 'consume' },
-    chargeItemIds: ['ci_gmvmax', 'ci_sme_growth', 'ci_old_service'],
+    id: 'tpl_tt_tts', title: '字节国内 · TTS', versionId: 'ver_tt_cn',
+    dimChips: ['非海外户', 'TTS'], chargeChips: ['基础返点', 'GMVMAX消耗激励', '应用非短剧新开'],
+    freqSource: 'global', freqCount: 12,
+    fieldValues: { customerType: ['ct_tts'], overseas: 'false' },
+    chargeItemIds: ['ci_base', 'ci_gmvmax', 'ci_app_nondrama'],
   },
   {
     id: 'tpl_tt_ov_sea', title: '字节海外 · 东南亚 · TTS', versionId: 'ver_tt_ov',
     dimChips: ['核心代理', '海外户', '东南亚', '按消耗+DSR'], chargeChips: ['GMVMAX消耗激励', 'YouTube消耗激励返货', '开户费/账户'],
     freqSource: 'recent', freqCount: 23,
-    fieldValues: { customerType: ['ct_agency_core'], overseas: 'true', openRegion: 'rc_sea', rebateCountry: 'rc_sea', quoteMode: 'consume_dsr' },
+    fieldValues: { customerType: ['ct_agency_core'], overseas: 'true', openRegion: 'or_sea', rebateCountry: 'rc_sea', quoteMode: 'consume_dsr' },
     chargeItemIds: ['ci_gmvmax', 'ci_yt_incentive', 'ci_open_fee'],
   },
 ]

@@ -25,6 +25,7 @@ export default function ChargeItemConfig() {
   const { state, dispatch } = useStore()
   const toast = useToast()
   const items = state.chargeItems
+  const splittableDims = state.dimensions.filter((d) => !d.isChargeItem)
   const [activeId, setActiveId] = React.useState(items[0]?.id ?? '')
   const [isNew, setIsNew] = React.useState(false)
   const [draft, setDraft] = React.useState<ChargeItem>(blank())
@@ -63,6 +64,10 @@ export default function ChargeItemConfig() {
     } else {
       dispatch({ t: 'charge/update', item: draft }); toast('已保存')
     }
+  }
+  const toggleDefaultSplitKey = (key: string) => {
+    const curr = draft.defaultSplitKeys || []
+    set({ defaultSplitKeys: curr.includes(key) ? curr.filter((k) => k !== key) : [...curr, key] })
   }
   const del = (id: string, name: string) => {
     if (window.confirm(`确认删除计费项「${name}」？`)) {
@@ -128,6 +133,20 @@ export default function ChargeItemConfig() {
                 <p className="text-xs text-sub mt-1.5">返点类正向（下游−上游），服务费率反向（上游−下游）。</p>
               </Field>
             </div>
+          </Card>
+
+          <Card title="默认拆分键">
+            <div className="text-xs text-sub mb-3">在计费项池预设默认拆分维度；拖入版本的「返点信息」时会自动带入，版本内仍可覆盖。</div>
+            <div className="grid grid-cols-2 gap-2">
+              {splittableDims.map((d) => (
+                <label key={d.key} className="flex items-center gap-2 px-3 py-2 rounded border border-line hover:bg-canvas cursor-pointer text-sm">
+                  <input type="checkbox" checked={draft.defaultSplitKeys?.includes(d.key) || false} onChange={() => toggleDefaultSplitKey(d.key)} />
+                  <span className="text-ink">{d.name}</span>
+                  <span className="text-[11px] text-sub ml-auto">{d.key}</span>
+                </label>
+              ))}
+            </div>
+            {(!draft.defaultSplitKeys || draft.defaultSplitKeys.length === 0) && <p className="text-xs text-sub mt-2">未配置默认拆分键：应用到版本时默认不拆分，仍可在版本里手动选择。</p>}
           </Card>
 
           <Card title="阶梯配置">

@@ -1,28 +1,78 @@
 import React from 'react'
 import { Button, Card, Field, Stepper, inputCls, Tag } from '@/components'
-import { Plus, X, Settings2 } from 'lucide-react'
+import { Plus, X, ArrowLeftRight } from 'lucide-react'
+import { useStore } from '@/store'
+import { valueTypeLabel } from '@/mock/chargeItems'
 import PolicyEditModal from '../PolicyEditModal'
+import type { FieldSchema, PolicySchema } from '@/types'
+import type { RebateState } from '../PolicyEditModal/RebateCards'
 
 const STEPS = ['客户信息', '产品报价配置', '合同信息']
 
+const periodLabel: Record<string, string> = { month: '按月', quarter: '按季' }
+
 interface QuoteRow {
-  id: number; product: string; mode: string; currency: string;
-  effectiveTime: string; settleCycle: string; payFee: string; tax: string;
+  id: number
+  media: string
+  policyFrom: string
+  policyTo: string
+  versionId?: string
+  schema?: PolicySchema       // 保存政策时落定的 schema(用于行内只读摘要渲染)
+  values: Record<string, any>
+  rebate: RebateState
+  configured: boolean
 }
 let rowSeq = 1
 const newRow = (): QuoteRow => ({
-  id: rowSeq++, product: '', mode: 'consume', currency: 'USD',
-  effectiveTime: '', settleCycle: 'monthly', payFee: '0', tax: '6',
+  id: rowSeq++, media: '', policyFrom: '', policyTo: '',
+  values: {}, rebate: {}, configured: false,
 })
 
+// 拍平维度树为 id->label 映射,用于把 schema 字段存的 valueId 还原为可读文案
+function flattenLabelMap(values: { valueId: string; label: string; children?: any[] }[], map: Record<string, string> = {}) {
+  for (const v of values) {
+    map[v.valueId] = v.label
+    if (v.children?.length) flattenLabelMap(v.children, map)
+  }
+  return map
+}
+
 export default function QuoteCreate() {
+  const { state } = useStore()
   const [step, setStep] = React.useState(0)
   const [rows, setRows] = React.useState<QuoteRow[]>([newRow()])
-  const [policyOpen, setPolicyOpen] = React.useState(false)
+  const [policyRowId, setPolicyRowId] = React.useState<number | null>(null)
   const [customer, setCustomer] = React.useState({ name: '', type: '', contact: '' })
 
   const setRow = (id: number, patch: Partial<QuoteRow>) =>
     setRows((rs) => rs.map((r) => r.id === id ? { ...r, ...patch } : r))
+
+  const policyRow = rows.find((r) => r.id === policyRowId) ?? null
+
+  // 把字段值(可能是维度 valueId / switch 的 true/false / 普通文本)还原为展示文案
+  const fieldDisplay = (field: FieldSchema, value: any): string => {
+    if (value === undefined || value === null || value === '') return '—'
+    if (field.widget === 'switch') return value === 'true' ? (field.trueLabel || '是') : (field.falseLabel || '否')
+    if (field.widget === 'multiSelect') {
+      const arr: string[] = Array.isArray(value) ? value : []
+      if (field.dimensionKey) {
+        const dim = state.dimensions.find((d) => d.key === field.dimensionKey)
+        const map = dim ? flattenLabelMap(dim.values) : {}
+        return arr.map((v) => map[v] ?? v).join('、') || '—'
+      }
+      return arr.join('、') || '—'
+    }
+    if ((field.widget === 'select' || field.widget === 'tree') && field.dimensionKey) {
+      const dim = state.dimensions.find((d) => d.key === field.dimensionKey)
+      const map = dim ? flattenLabelMap(dim.values) : {}
+      return map[value] ?? value
+    }
+    if (field.widget === 'select' && field.optionsSource === 'manual') {
+      const opt = field.manualOptions?.find((o) => o.value === value)
+      return opt?.label ?? value
+    }
+    return String(value) + (field.unit ? field.unit : field.validationType === 'percent' ? '%' : '')
+  }
 
   return (
     <div>
@@ -56,9 +106,6 @@ export default function QuoteCreate() {
       {/* 第2步: 核心 — 卡片化报价行 */}
       {step === 1 && (
         <div>
-          <div className="mb-3 text-sm text-sub flex items-center gap-1.5">
-            <Tag color="blue">容器层字段</Tag> 报价行字段 ≠ 政策字段；政策字段在「政策编辑」弹窗里配置。
-          </div>
           <div className="space-y-3">
             {rows.map((r, idx) => (
               <div key={r.id} className="bg-white rounded-card border border-line p-4">
@@ -69,38 +116,60 @@ export default function QuoteCreate() {
                   )}
                 </div>
                 <div className="grid grid-cols-12 gap-4">
-                  <Field label="产品" required span={4}>
-                    <input className={inputCls} value={r.product} onChange={(e) => setRow(r.id, { product: e.target.value })} placeholder="如 字节海外广告" />
+                  <Field label="媒体平台" required span={6}>
+                    <input className={inputCls} value={r.media} onChange={(e) => setRow(r.id, { media: e.target.value })} placeholder="如 Bytedance" />
                   </Field>
-                  <Field label="计费模式" span={4}>
-                    <select className={inputCls} value={r.mode} onChange={(e) => setRow(r.id, { mode: e.target.value })}>
-                      <option value="fixed">一口价</option><option value="consume">按消耗</option><option value="consume_dsr">按消耗+DSR</option>
-                    </select>
+                  <Field label="政策开始时间 ~ 失效时间" required span={6}>
+                    <div className="flex items-center gap-2">
+                      <input type="date" className={inputCls} value={r.policyFrom} onChange={(e) => setRow(r.id, { policyFrom: e.target.value })} />
+                      <span className="text-sub">~</span>
+                      <input type="date" className={inputCls} value={r.policyTo} onChange={(e) => setRow(r.id, { policyTo: e.target.value })} />
+                    </div>
                   </Field>
-                  <Field label="结算货币" span={4}>
-                    <select className={inputCls} value={r.currency} onChange={(e) => setRow(r.id, { currency: e.target.value })}>
-                      <option>USD</option><option>CNY</option><option>SGD</option>
-                    </select>
-                  </Field>
-                  <Field label="生效时间" span={4}>
-                    <input type="date" className={inputCls} value={r.effectiveTime} onChange={(e) => setRow(r.id, { effectiveTime: e.target.value })} />
-                  </Field>
-                  <Field label="结算周期类型" span={4}>
-                    <select className={inputCls} value={r.settleCycle} onChange={(e) => setRow(r.id, { settleCycle: e.target.value })}>
-                      <option value="monthly">按月</option><option value="quarterly">按季</option>
-                    </select>
-                  </Field>
-                  <Field label="付款手续费 %" span={2}>
-                    <input className={inputCls} value={r.payFee} onChange={(e) => setRow(r.id, { payFee: e.target.value })} />
-                  </Field>
-                  <Field label="税费 %" span={2}>
-                    <input className={inputCls} value={r.tax} onChange={(e) => setRow(r.id, { tax: e.target.value })} />
-                  </Field>
-                  <div className="col-span-12 pt-1">
-                    <Button variant="default" size="sm" onClick={() => setPolicyOpen(true)}>
-                      <Settings2 size={14} />配置政策（schema 驱动弹窗）
-                    </Button>
+                </div>
+
+                {/* 行内只读摘要: 政策输入保存后渲染基础信息/返点信息 */}
+                {r.configured && r.schema && (
+                  <div className="mt-4 space-y-4">
+                    <div>
+                      <div className="text-xs font-semibold text-sub mb-2">基础信息</div>
+                      <div className="grid grid-cols-3 gap-y-2 gap-x-4 text-sm">
+                        {r.schema.fields
+                          .filter((f) => !r.schema!.linkages.some((rule) => rule.thenShow?.includes(f.key)) || r.values[f.key] !== undefined)
+                          .map((f) => (
+                            <div key={f.key}><span className="text-sub">{f.label}：</span><span className="text-ink">{fieldDisplay(f, r.values[f.key])}</span></div>
+                          ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs font-semibold text-sub mb-2">返点信息</div>
+                      <div className="grid grid-cols-3 gap-y-3 gap-x-4 text-sm">
+                        {Object.keys(r.rebate).map((id) => {
+                          const c = state.chargeItems.find((x) => x.id === id)
+                          if (!c) return null
+                          const s = r.rebate[id]
+                          if (!c.isTiered) {
+                            return <div key={id}><span className="text-sub">{c.name}（{valueTypeLabel[c.valueType]}）：</span><span className="text-ink">{s.value || '—'}</span></div>
+                          }
+                          return (
+                            <div key={id} className="col-span-1">
+                              <div className="text-sub mb-1">{c.name}：{periodLabel[s.cycle ?? 'month']}/累计计费</div>
+                              {(s.tiers || []).map((t, i) => (
+                                <div key={i} className="text-ink text-xs">{t.from}-{t.to || '∞'}　{t.value || '—'}</div>
+                              ))}
+                            </div>
+                          )
+                        })}
+                        {Object.keys(r.rebate).length === 0 && <div className="text-sub">未配置返点项</div>}
+                      </div>
+                    </div>
                   </div>
+                )}
+
+                <div className="col-span-12 pt-3">
+                  <Button variant="default" size="sm" onClick={() => setPolicyRowId(r.id)}>
+                    <ArrowLeftRight size={14} />政策输入
+                  </Button>
                 </div>
               </div>
             ))}
@@ -133,7 +202,18 @@ export default function QuoteCreate() {
         </div>
       </div>
 
-      <PolicyEditModal open={policyOpen} onClose={() => setPolicyOpen(false)} />
+      {policyRow && (
+        <PolicyEditModal
+          open
+          onClose={() => setPolicyRowId(null)}
+          initialVersionId={policyRow.versionId}
+          initialValues={policyRow.values}
+          initialRebate={policyRow.rebate}
+          onSave={({ versionId, schema, values, rebate }) => {
+            setRow(policyRow.id, { versionId, schema, values, rebate, configured: true })
+          }}
+        />
+      )}
     </div>
   )
 }

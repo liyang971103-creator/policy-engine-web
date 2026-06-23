@@ -1,7 +1,7 @@
 import React from 'react'
 import { Card, Field, Button, Tag, ChipInput, inputCls, useToast } from '@/components'
 import { useStore, genId } from '@/store'
-import type { AdvScopeType, DownstreamRecord } from '@/types'
+import type { AdvScopeType, ConsumptionPeriod, DownstreamRecord } from '@/types'
 import { Info, Plus, X } from 'lucide-react'
 
 const scopes: { key: AdvScopeType; label: string }[] = [
@@ -9,42 +9,89 @@ const scopes: { key: AdvScopeType; label: string }[] = [
   { key: 'exclude', label: '排除' }, { key: 'single', label: '单一' },
 ]
 
+const periodLabel: Record<ConsumptionPeriod, string> = {
+  daily: '按日', monthly: '按月', quarterly: '按季', yearly: '按年', total: '历史总消耗',
+}
+
+// 拍平层级维度枚举为 label 列表 (用于下拉选项)
+function flattenLabels(values: { label: string; children?: any[] }[]): string[] {
+  const out: string[] = []
+  for (const v of values) {
+    if (v.children?.length) out.push(...flattenLabels(v.children))
+    else out.push(v.label)
+  }
+  return out
+}
+
 export default function SingleEntry({ onSaved }: { onSaved: () => void }) {
   const { state, dispatch } = useStore()
   const toast = useToast()
   const items = state.chargeItems
+  const dims = state.dimensions
+  const businessTypeOpts = flattenLabels(dims.find((d) => d.key === 'businessType')?.values ?? [])
+  const mediaOpts = flattenLabels(dims.find((d) => d.key === 'media')?.values ?? [])
+  const custOpts = flattenLabels(dims.find((d) => d.key === 'customerType')?.values ?? [])
+  const indOpts = flattenLabels(dims.find((d) => d.key === 'industry')?.values ?? [])
+  const overseasOpts = flattenLabels(dims.find((d) => d.key === 'overseas')?.values ?? [])
+  const rebateRegionOpts = flattenLabels(dims.find((d) => d.key === 'rebateRegion')?.values ?? [])
+  const openRegionOpts = flattenLabels(dims.find((d) => d.key === 'openRegion')?.values ?? [])
+  const adTypeOpts = flattenLabels(dims.find((d) => d.key === 'adType')?.values ?? [])
+
+  const [businessType, setBusinessType] = React.useState<string[]>(businessTypeOpts[0] ? [businessTypeOpts[0]] : [])
+  const toggleBusinessType = (o: string) => setBusinessType((p) => p.includes(o) ? p.filter((x) => x !== o) : [...p, o])
   const [chargeId, setChargeId] = React.useState(items[0]?.id ?? '')
-  const [media, setMedia] = React.useState('字节')
-  const [custType, setCustType] = React.useState('核心代理')
-  const [industry, setIndustry] = React.useState('TTS')
+  const [media, setMedia] = React.useState(mediaOpts[0] ?? '')
+  const [custType, setCustType] = React.useState(custOpts[0] ?? '')
+  const [industry, setIndustry] = React.useState(indOpts[0] ?? '')
+  const [overseas, setOverseas] = React.useState(overseasOpts[0] ?? '')
+  const [rebateRegion, setRebateRegion] = React.useState('')
+  const [openRegion, setOpenRegion] = React.useState('')
+  const [adType, setAdType] = React.useState('')
   const [scope, setScope] = React.useState<AdvScopeType>('all')
   const [advIds, setAdvIds] = React.useState<string[]>([])
-  const [cycle, setCycle] = React.useState<'month' | 'quarter'>('month')
+  const [cycle, setCycle] = React.useState<ConsumptionPeriod>('monthly')
   const [value, setValue] = React.useState('')
   const [tiers, setTiers] = React.useState([{ from: '0', to: '', value: '' }])
   const [trEnabled, setTrEnabled] = React.useState(false)
+  const [internalSubsidy, setInternalSubsidy] = React.useState('')
   const [effFrom, setEffFrom] = React.useState('2026-01-01')
   const [effTo, setEffTo] = React.useState('2026-06-30')
   const charge = items.find((i) => i.id === chargeId)
+  const allowedPeriods = charge?.allowedPeriods ?? ['monthly', 'quarterly']
+
+  React.useEffect(() => {
+    if (charge?.isTiered && !allowedPeriods.includes(cycle)) setCycle(allowedPeriods[0])
+  }, [chargeId])
 
   const reset = () => {
-    setScope('all'); setAdvIds([]); setValue(''); setTiers([{ from: '0', to: '', value: '' }]); setTrEnabled(false)
+    setScope('all'); setAdvIds([]); setValue(''); setTiers([{ from: '0', to: '', value: '' }]); setTrEnabled(false); setInternalSubsidy('')
   }
 
   const save = () => {
     if (!charge) { toast('请选择计费项'); return }
     if (!charge.isTiered && !value.trim()) { toast('请填写值'); return }
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ')
     const rec: DownstreamRecord = {
       id: genId('DR'),
       code: 'DR-' + Math.floor(2000 + Math.random() * 8000),
+      businessType: businessType.length ? businessType : ['未分类'],
       chargeItemId: charge.id, chargeItemName: charge.name, media,
       advScopeType: scope, advIdList: scope === 'all' ? [] : advIds,
-      dimSummary: { 客户类型: custType, 行业: industry },
+      dimSummary: {},
+      isOverseas: overseas ? overseas === '是' : undefined,
+      adType: adType || undefined,
+      industry: industry || undefined,
+      customerType: custType || undefined,
+      rebateRegion: rebateRegion || undefined,
+      openRegion: openRegion || undefined,
       isTiered: charge.isTiered,
       value: charge.isTiered ? undefined : Number(value),
       consumeCycle: charge.isTiered ? cycle : undefined,
       tiers: charge.isTiered ? tiers.filter((t) => t.value).map((t) => ({ from: Number(t.from) || 0, to: t.to ? Number(t.to) : undefined, value: Number(t.value) })) : undefined,
-      trEnabled, status: 'active', effectiveFrom: effFrom, effectiveTo: effTo,
+      trEnabled,
+      internalSubsidy: trEnabled && internalSubsidy.trim() ? Number(internalSubsidy) : undefined,
+      status: 'active', effectiveFrom: effFrom, effectiveTo: effTo, createdAt: now,
+      changeHistory: [{ date: now, author: '当前用户', summary: '单条录入创建' }],
     }
     dispatch({ t: 'record/add', record: rec })
     toast('已保存，记录已进入列表')
@@ -57,19 +104,58 @@ export default function SingleEntry({ onSaved }: { onSaved: () => void }) {
       {/* 计费项与维度区 */}
       <Card title="计费项与维度">
         <div className="grid grid-cols-12 gap-4">
+          <Field label="业务类型（可多选）" required span={6}>
+            <div className="flex flex-wrap gap-1.5">
+              {businessTypeOpts.map((o) => (
+                <button key={o} type="button" onClick={() => toggleBusinessType(o)}
+                  className={`px-2.5 h-7 rounded-field text-xs border ${businessType.includes(o) ? 'bg-brand text-white border-brand' : 'bg-white border-line text-ink hover:border-brand'}`}>
+                  {o}
+                </button>
+              ))}
+            </div>
+          </Field>
           <Field label="计费项" required span={6}>
             <select className={inputCls} value={chargeId} onChange={(e) => setChargeId(e.target.value)}>
               {items.map((it) => <option key={it.id} value={it.id}>{it.name}（{it.code}）</option>)}
             </select>
           </Field>
           <Field label="媒体平台" span={6}>
-            <select className={inputCls} value={media} onChange={(e) => setMedia(e.target.value)}><option>字节</option><option>Facebook</option><option>YouTube</option></select>
+            <select className={inputCls} value={media} onChange={(e) => setMedia(e.target.value)}>
+              {mediaOpts.map((o) => <option key={o}>{o}</option>)}
+            </select>
           </Field>
           <Field label="客户类型" span={6}>
-            <select className={inputCls} value={custType} onChange={(e) => setCustType(e.target.value)}><option>核心代理</option><option>普通代理</option><option>品牌直客</option><option>效果直客</option></select>
+            <select className={inputCls} value={custType} onChange={(e) => setCustType(e.target.value)}>
+              {custOpts.map((o) => <option key={o}>{o}</option>)}
+            </select>
           </Field>
           <Field label="产品行业" span={6}>
-            <select className={inputCls} value={industry} onChange={(e) => setIndustry(e.target.value)}><option>TTS</option><option>Web-EC</option><option>IAA 游戏</option><option>短剧</option></select>
+            <select className={inputCls} value={industry} onChange={(e) => setIndustry(e.target.value)}>
+              {indOpts.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </Field>
+          <Field label="是否海外户" span={6}>
+            <select className={inputCls} value={overseas} onChange={(e) => setOverseas(e.target.value)}>
+              {overseasOpts.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </Field>
+          <Field label="返点国家区域划分" span={6}>
+            <select className={inputCls} value={rebateRegion} onChange={(e) => setRebateRegion(e.target.value)}>
+              <option value="">不限制</option>
+              {rebateRegionOpts.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </Field>
+          <Field label="开户地区" span={6}>
+            <select className={inputCls} value={openRegion} onChange={(e) => setOpenRegion(e.target.value)}>
+              <option value="">不限制</option>
+              {openRegionOpts.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </Field>
+          <Field label="广告类型" span={6}>
+            <select className={inputCls} value={adType} onChange={(e) => setAdType(e.target.value)}>
+              <option value="">不限制</option>
+              {adTypeOpts.map((o) => <option key={o}>{o}</option>)}
+            </select>
           </Field>
         </div>
       </Card>
@@ -106,9 +192,9 @@ export default function SingleEntry({ onSaved }: { onSaved: () => void }) {
           <div>
             <div className="flex items-center gap-3 mb-3">
               <Tag color="orange">阶梯计费项</Tag>
-              <label className="text-sm text-sub">消耗周期（阶梯专属）</label>
-              <select className="h-8 px-2 text-sm border border-line rounded" value={cycle} onChange={(e) => setCycle(e.target.value as any)}>
-                <option value="month">按月</option><option value="quarter">按季</option>
+              <label className="text-sm text-sub">消耗周期（阶梯专属，取自计费项允许周期）</label>
+              <select className="h-8 px-2 text-sm border border-line rounded" value={cycle} onChange={(e) => setCycle(e.target.value as ConsumptionPeriod)}>
+                {allowedPeriods.map((p) => <option key={p} value={p}>{periodLabel[p]}</option>)}
               </select>
             </div>
             <table className="w-full text-sm">
@@ -140,9 +226,14 @@ export default function SingleEntry({ onSaved }: { onSaved: () => void }) {
         <label className="flex items-center gap-2 mb-3 cursor-pointer">
           <input type="checkbox" checked={trEnabled} onChange={(e) => setTrEnabled(e.target.checked)} />
           <span className="text-sm text-ink">参与 TR 计算</span>
-          <span className="text-xs text-sub">公式 TR = 下游 + 内部补贴 − 上游</span>
+          <span className="text-xs text-sub">公式 TR = 下游值 + 公司补贴比例(内部) − 上游值</span>
         </label>
         <div className="grid grid-cols-12 gap-4">
+          {trEnabled && (
+            <Field label="公司补贴比例-内部" span={6}>
+              <input className={inputCls} placeholder="TR 加项，可留空" value={internalSubsidy} onChange={(e) => setInternalSubsidy(e.target.value)} />
+            </Field>
+          )}
           <Field label="生效起" span={6}><input type="date" className={inputCls} value={effFrom} onChange={(e) => setEffFrom(e.target.value)} /></Field>
           <Field label="生效止" span={6}><input type="date" className={inputCls} value={effTo} onChange={(e) => setEffTo(e.target.value)} /></Field>
         </div>

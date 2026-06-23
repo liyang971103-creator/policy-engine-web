@@ -24,6 +24,7 @@ type Action =
   | { t: 'record/update'; record: DownstreamRecord }
   | { t: 'record/delete'; id: string }
   | { t: 'record/expire'; id: string }
+  | { t: 'record/importBatch'; records: DownstreamRecord[] }
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 
@@ -71,6 +72,8 @@ function reducer(state: StoreState, a: Action): StoreState {
       return { ...state, records: state.records.filter((r) => r.id !== a.id) }
     case 'record/expire':
       return { ...state, records: state.records.map((r) => r.id === a.id ? { ...r, status: 'expired' } : r) }
+    case 'record/importBatch':
+      return { ...state, records: [...a.records, ...state.records] }
     default:
       return state
   }

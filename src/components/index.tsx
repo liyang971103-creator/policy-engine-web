@@ -46,9 +46,9 @@ export function Tag({ color = 'gray', children }: { color?: 'gray' | 'blue' | 'g
 
 // ============ Field (label 上, 控件下) ============
 export function Field({ label, required, children, span = 6 }: {
-  label: string; required?: boolean; children: React.ReactNode; span?: 12 | 6 | 4 | 3
+  label: string; required?: boolean; children: React.ReactNode; span?: 12 | 6 | 4 | 3 | 2
 }) {
-  const colClass = { 12: 'col-span-12', 6: 'col-span-6', 4: 'col-span-4', 3: 'col-span-3' }[span]
+  const colClass = { 12: 'col-span-12', 6: 'col-span-6', 4: 'col-span-4', 3: 'col-span-3', 2: 'col-span-2' }[span]
   return (
     <div className={colClass}>
       <label className="block mb-1.5 text-[13px] text-sub">

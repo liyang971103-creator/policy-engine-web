@@ -1,15 +1,25 @@
 import React from 'react'
-import { PageHeader, Button, Tag } from '@/components'
+import { useNavigate } from 'react-router-dom'
+import { PageHeader, Button, Tag, useToast } from '@/components'
 import { api } from '@/services'
+import { genId } from '@/store'
 import { Plus, Edit2 } from 'lucide-react'
 
 export default function VersionList() {
   const schemas = api.getVersionSchemas()
+  const navigate = useNavigate()
+  const toast = useToast()
+
+  const handleCreate = () => {
+    const newSchema = api.createVersionSchema(genId('ver'))
+    toast('已创建新版本')
+    navigate(`/midend/version-edit/${newSchema.versionId}`)
+  }
 
   return (
     <div>
       <PageHeader title="版本管理" desc="表单设计器 — 设计 BD 填单时的表单结构"
-        extra={<Button variant="primary" size="sm"><Plus size={14} />新建版本</Button>} />
+        extra={<Button variant="primary" size="sm" onClick={handleCreate}><Plus size={14} />新建版本</Button>} />
 
       <div className="bg-white rounded-card border border-line">
         <table className="w-full text-sm">

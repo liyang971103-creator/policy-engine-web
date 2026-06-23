@@ -1,7 +1,7 @@
 // service 层封装 mock 读取,便于将来换真实 API
 import { dimensions } from '@/mock/dimensions'
 import { chargeItems, chargeItemById } from '@/mock/chargeItems'
-import { versionSchemas, schemaById } from '@/mock/versionSchemas'
+import { versionSchemas, schemaById, createVersionSchema } from '@/mock/versionSchemas'
 import { downstreamRecords } from '@/mock/downstreamRecords'
 import { policyTemplates } from '@/mock/policyTemplates'
 import { quotes } from '@/mock/quotes'
@@ -14,6 +14,7 @@ export const api = {
   getChargeItem: chargeItemById,
   getVersionSchemas: () => versionSchemas,
   getSchema: schemaById,
+  createVersionSchema,
   getDownstreamRecords: () => downstreamRecords,
   getPolicyTemplates: () => policyTemplates,
   getQuotes: () => quotes,
